@@ -1,0 +1,54 @@
+name: Fabriquer l'APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Clé de signature (gardée en cache pour pouvoir mettre à jour l'appli)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: tracker-signing-key-v1
+
+      - name: Créer la clé si besoin
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Mon tracker,O=Perso,C=CH"
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compiler
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Renommer
+        run: cp app/build/outputs/apk/release/app-release.apk MonTracker.apk
+
+      - name: Publier
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Mon tracker v${{ github.run_number }}
+          body: Télécharge MonTracker.apk ci-dessous et installe-le.
+          files: MonTracker.apk
+          make_latest: true
